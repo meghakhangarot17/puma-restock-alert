@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       test_alert:
-        description: "Only send a test WhatsApp message"
+        description: "Only send a test notification"
         type: boolean
         default: false
 
@@ -43,6 +43,7 @@ jobs:
       - name: Send test alert
         if: ${{ inputs.test_alert }}
         env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           CALLMEBOT_PHONE: ${{ secrets.CALLMEBOT_PHONE }}
           CALLMEBOT_APIKEY: ${{ secrets.CALLMEBOT_APIKEY }}
         run: python check_stock.py --test-alert
@@ -50,6 +51,7 @@ jobs:
       - name: Check stock
         if: ${{ !inputs.test_alert }}
         env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           CALLMEBOT_PHONE: ${{ secrets.CALLMEBOT_PHONE }}
           CALLMEBOT_APIKEY: ${{ secrets.CALLMEBOT_APIKEY }}
         run: python check_stock.py

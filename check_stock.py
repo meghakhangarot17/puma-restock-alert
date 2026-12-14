@@ -1,11 +1,13 @@
-"""Check product pages for wanted sizes and send a WhatsApp alert when one comes in stock.
+"""Check product pages for wanted sizes and send a phone alert when one comes in stock.
 
 Loads each page in a headless browser (like a normal visitor) and reads the size picker.
 PUMA India only shows sizes that can be ordered, so a size in the picker = in stock.
 
 Env vars:
-  CALLMEBOT_PHONE   your WhatsApp number with country code, e.g. +919876543210
-  CALLMEBOT_APIKEY  the key CallMeBot sends you
+  NTFY_TOPIC        your private ntfy topic name (push notifications via the ntfy app)
+  NTFY_SERVER       optional, defaults to https://ntfy.sh
+  CALLMEBOT_PHONE   optional: also send to WhatsApp via CallMeBot (number with country code)
+  CALLMEBOT_APIKEY  optional: the key CallMeBot sends you
   DRY_RUN=1         print the message instead of sending it
 """
 
@@ -56,10 +58,23 @@ def available_sizes(page, url: str) -> set:
     return sizes
 
 
+def send_ntfy(title: str, message: str, url: str = "") -> None:
+    server = os.environ.get("NTFY_SERVER", "https://ntfy.sh").rstrip("/")
+    topic = os.environ["NTFY_TOPIC"].strip()
+    headers = {"Title": title, "Priority": "high", "Tags": "athletic_shoe"}
+    if url:
+        headers["Click"] = url
+        headers["Actions"] = f"view, Open product, {url}"
+    req = urllib.request.Request(
+        f"{server}/{urllib.parse.quote(topic)}", data=message.encode(), headers=headers, method="POST"
+    )
+    with urllib.request.urlopen(req, timeout=30) as r:
+        if r.status != 200:
+            raise RuntimeError(f"ntfy failed ({r.status})")
+    print("  ntfy notification sent")
+
+
 def send_whatsapp(message: str) -> None:
-    if os.environ.get("DRY_RUN") == "1":
-        print("[DRY_RUN] would send:\n" + message)
-        return
     phone = os.environ["CALLMEBOT_PHONE"]
     key = os.environ["CALLMEBOT_APIKEY"]
     qs = urllib.parse.urlencode({"phone": phone, "text": message, "apikey": key})
@@ -68,6 +83,29 @@ def send_whatsapp(message: str) -> None:
         if r.status != 200 or "error" in body.lower():
             raise RuntimeError(f"CallMeBot failed ({r.status}): {body[:300]}")
     print("  WhatsApp alert sent")
+
+
+def notify(title: str, message: str, url: str = "") -> None:
+    """Send to every configured channel. Fails only if none could be reached."""
+    if os.environ.get("DRY_RUN") == "1":
+        print(f"[DRY_RUN] would send: {title}\n{message}\n{url}")
+        return
+    channels = []
+    if os.environ.get("NTFY_TOPIC", "").strip():
+        channels.append(lambda: send_ntfy(title, message, url))
+    if os.environ.get("CALLMEBOT_PHONE") and os.environ.get("CALLMEBOT_APIKEY"):
+        channels.append(lambda: send_whatsapp(f"{title}\n{message}\n{url}".strip()))
+    if not channels:
+        raise RuntimeError("No notification channel configured (set NTFY_TOPIC)")
+    sent = 0
+    for send in channels:
+        try:
+            send()
+            sent += 1
+        except Exception as e:
+            print(f"  notify error: {e}")
+    if not sent:
+        raise RuntimeError("All notification channels failed")
 
 
 def main() -> int:
@@ -93,8 +131,10 @@ def main() -> int:
                 now = normalize(size) in in_stock
                 was = state.get(key, False)
                 if now and not was:
-                    send_whatsapp(
-                        f"👟 IN STOCK: {prod['name']} - {normalize(size)}\n{prod['url']}"
+                    notify(
+                        f"IN STOCK: {normalize(size)}",
+                        f"{prod['name']} is available in {normalize(size)}. Tap to open.",
+                        prod["url"],
                     )
                 elif was and not now:
                     print(f"  {size} sold out again")
@@ -108,6 +148,6 @@ def main() -> int:
 
 if __name__ == "__main__":
     if "--test-alert" in sys.argv:
-        send_whatsapp("✅ Restock alert is set up. You'll get a message here when your size is in stock.")
+        notify("Restock alert is set up", "You'll get a notification here when your size is in stock.")
         sys.exit(0)
     sys.exit(main())

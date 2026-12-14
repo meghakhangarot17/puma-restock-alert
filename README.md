@@ -1,18 +1,17 @@
-# PUMA restock alert → WhatsApp
+# PUMA restock alert → phone notification
 
 Every 10 minutes, GitHub Actions opens the product pages in `products.json` in a headless browser.
-When a size you want comes in stock, it sends you a WhatsApp message through [CallMeBot](https://www.callmebot.com/blog/free-api-whatsapp-messages/).
+When a size you want comes in stock, it sends a push notification to your phone through [ntfy](https://ntfy.sh). Tap the notification to open the product page.
 You get one alert per restock. If the size sells out and comes back, you get another alert.
 
 ## One-time setup
 
-1. **Get a CallMeBot key.** Save **+34 644 71 81 99** in your contacts. Then send it this WhatsApp message:
-   `I allow callmebot to send me messages`
-   It replies with your API key. (If that number has changed, check the CallMeBot page linked above.)
-2. **Add two secrets.** Go to the repo → **Settings → Secrets and variables → Actions → New repository secret**:
-   - `CALLMEBOT_PHONE`: your number with country code, e.g. `+91XXXXXXXXXX`
-   - `CALLMEBOT_APIKEY`: the key from step 1
-3. **Send a test message.** Go to **Actions → Check stock → Run workflow** and tick *Only send a test WhatsApp message*.
+1. Install the **ntfy** app (App Store / Google Play), tap **+**, and subscribe to your topic name.
+   Use a long random name: anyone who knows the name can read the topic.
+2. In the repo, go to **Settings → Secrets and variables → Actions** and add the secret `NTFY_TOPIC` with the same topic name.
+3. Go to **Actions → Check stock → Run workflow**, tick *Only send a test notification*, and run it.
+
+Optional: you can also get alerts on WhatsApp through CallMeBot. Add the `CALLMEBOT_PHONE` and `CALLMEBOT_APIKEY` secrets, and alerts go to both.
 
 ## Watch more shoes / sizes
 
